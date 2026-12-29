@@ -43,12 +43,14 @@ export const RULES = {
 };
 
 // Weight is the player's 0..100 dial; it maps to a release speed in px/s.
+// The presets sit in the forgiving middle of the dial: a first-time player
+// who calls Draw and aims at the broom should finish near the house.
 export const WEIGHT = {
   minSpeed: 110,
   maxSpeed: 430,
-  guard: 31,
+  guard: 33,
   draw: 45,
-  takeout: 78,
+  takeout: 76,
 };
 
 export const PHYSICS = {
@@ -60,14 +62,30 @@ export const PHYSICS = {
   stopSpeed: 4.5,
 };
 
+// A gentle S-curve: the dial is finer around guard/draw/take-out weights
+// (where a point or two decides the shot) and coarser at the extremes.
+function weightCurve(t) {
+  return t + (0.12 / (2 * Math.PI)) * Math.sin(2 * Math.PI * t);
+}
+
 export function weightToSpeed(weight) {
   const t = Math.min(100, Math.max(0, weight)) / 100;
-  return WEIGHT.minSpeed + (WEIGHT.maxSpeed - WEIGHT.minSpeed) * t;
+  return WEIGHT.minSpeed + (WEIGHT.maxSpeed - WEIGHT.minSpeed) * weightCurve(t);
 }
 
 export function speedToWeight(speed) {
-  const t = (speed - WEIGHT.minSpeed) / (WEIGHT.maxSpeed - WEIGHT.minSpeed);
-  return Math.min(100, Math.max(0, t * 100));
+  const target = Math.min(
+    1,
+    Math.max(0, (speed - WEIGHT.minSpeed) / (WEIGHT.maxSpeed - WEIGHT.minSpeed)),
+  );
+  let lo = 0;
+  let hi = 1;
+  for (let i = 0; i < 24; i++) {
+    const mid = (lo + hi) / 2;
+    if (weightCurve(mid) < target) lo = mid;
+    else hi = mid;
+  }
+  return ((lo + hi) / 2) * 100;
 }
 
 // Rough stopping distance for a weight, used by the weight dial labels.

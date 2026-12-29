@@ -9,6 +9,7 @@ import {
   drawAimPreview,
   drawBrushTrail,
   drawCountingRings,
+  drawParticles,
   drawSkip,
   drawStone,
   drawSweeper,
@@ -44,13 +45,17 @@ const els = {
 
 const aim = {
   angle: 0, // radians from the hack, 0 = straight down the centre line
+  angleTarget: 0, // where the pointer wants the line; angle eases toward it
   turn: 1,
   weight: WEIGHT.draw,
 };
 
 let sweeping = false;
+let sweepPower = 0; // 0..1, ramps up while held and eases off on release
 let aiTimer = null;
 let brushTrail = [];
+let particles = [];
+let shake = 0;
 let lastTime = performance.now();
 let elapsed = 0;
 
@@ -69,9 +74,45 @@ function currentPreview() {
 }
 
 function setWeight(weight) {
-  aim.weight = Math.min(100, Math.max(0, Math.round(weight)));
+  aim.weight = Math.min(100, Math.max(0, Math.round(weight * 2) / 2));
   els.weight.value = String(aim.weight);
-  els.weightValue.textContent = String(aim.weight);
+  els.weightValue.textContent =
+    aim.weight % 1 === 0 ? String(aim.weight) : aim.weight.toFixed(1);
+}
+
+function setAimAngle(angle) {
+  aim.angleTarget = Math.min(0.16, Math.max(-0.16, angle));
+}
+
+function spawnReleaseRing(team) {
+  particles.push({
+    ring: true,
+    x: SHEET.hackX,
+    y: SHEET.centerY,
+    radius: SHEET.stoneRadius,
+    color: TEAMS[team].handle,
+    age: 0,
+    life: 0.55,
+  });
+}
+
+function spawnImpact(event) {
+  const count = Math.round(6 + event.strength * 16);
+  for (let i = 0; i < count; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const v = 26 + Math.random() * (60 + event.strength * 130);
+    particles.push({
+      x: event.x,
+      y: event.y,
+      vx: Math.cos(a) * v,
+      vy: Math.sin(a) * v - 18,
+      radius: 1 + Math.random() * 2.2,
+      color: Math.random() > 0.35 ? '#ffffff' : '#cfeaf8',
+      age: 0,
+      life: 0.35 + Math.random() * 0.4,
+    });
+  }
+  shake = Math.min(3.2, shake + event.strength * 3);
 }
 
 function setTurn(turn) {
@@ -137,6 +178,13 @@ function showBanner() {
 function afterShotSettles() {
   refreshScoreboard();
   showBanner();
+  if (
+    (match.phase === PHASE.endBreak || match.phase === PHASE.matchOver) &&
+    match.lastEndResult &&
+    match.lastEndResult.team === 0
+  ) {
+    audio.chime(match.lastEndResult.points);
+  }
   if (match.phase === PHASE.aiming && match.currentTeam === 1) scheduleAi();
 }
 
@@ -153,6 +201,7 @@ function scheduleAi() {
       audio.ensure();
       audio.release();
       match.deliver(shot.angle, shot.speed, shot.turn);
+      spawnReleaseRing(1);
       refreshScoreboard();
     }, 650);
   }, 700);
@@ -162,7 +211,10 @@ function deliverPlayerStone() {
   if (!playerAiming()) return;
   audio.ensure();
   audio.release();
+  // Deliver on the line the player sees, not a half-eased one.
+  aim.angle = aim.angleTarget;
   match.deliver(aim.angle, weightToSpeed(aim.weight), aim.turn);
+  spawnReleaseRing(0);
   match.message = 'Stone away — hold to sweep it home.';
   refreshScoreboard();
 }
@@ -172,13 +224,45 @@ function frame(now) {
   lastTime = now;
   elapsed += dt;
 
+  // Aim eases toward the pointer so the preview glides instead of jittering.
+  const ease = 1 - Math.exp(-dt * 14);
+  aim.angle += (aim.angleTarget - aim.angle) * ease;
+  if (Math.abs(aim.angleTarget - aim.angle) < 0.00004) aim.angle = aim.angleTarget;
+
+  // Sweeping builds and fades like real brushwork, not a switch.
+  const sweepTarget = sweeping && match.phase === PHASE.sliding ? 1 : 0;
+  const sweepRate = sweepTarget > sweepPower ? 5.5 : 3.2;
+  sweepPower += Math.sign(sweepTarget - sweepPower) * Math.min(
+    Math.abs(sweepTarget - sweepPower),
+    sweepRate * dt,
+  );
+  els.sweep.classList.toggle('sweeping', sweepPower > 0.35);
+
   const wasSliding = match.phase === PHASE.sliding;
-  const events = match.update(dt, sweeping);
-  for (const e of events) if (e.type === 'hit') audio.clack(e.strength);
+  const events = match.update(dt, sweepPower);
+  for (const e of events) {
+    if (e.type === 'hit') {
+      audio.clack(e.strength);
+      spawnImpact(e);
+    }
+  }
   if (wasSliding && match.phase !== PHASE.sliding) afterShotSettles();
 
+  for (const p of particles) {
+    p.age += dt;
+    if (p.ring) p.radius += dt * 120;
+    else {
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vy += 260 * dt;
+      p.vx *= 1 - dt * 2.2;
+    }
+  }
+  particles = particles.filter((p) => p.age < p.life);
+  shake = Math.max(0, shake - dt * 9);
+
   const delivered = match.deliveredStone();
-  if (delivered && sweeping && match.deliveredSpeed() > 24) {
+  if (delivered && sweepPower > 0.25 && match.deliveredSpeed() > 24) {
     const speed = match.deliveredSpeed();
     brushTrail.push({
       x: delivered.x + (delivered.vx / speed) * 30,
@@ -196,17 +280,21 @@ function frame(now) {
   for (const mark of brushTrail) mark.age += dt;
   brushTrail = brushTrail.filter((m) => m.age < 2.6);
 
-  audio.update(match.deliveredSpeed(), sweeping && match.phase === PHASE.sliding);
+  audio.update(match.deliveredSpeed(), match.phase === PHASE.sliding ? sweepPower : 0);
   draw();
   requestAnimationFrame(frame);
 }
 
 function draw() {
+  ctx.save();
+  if (shake > 0.05) {
+    ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+  }
   ctx.drawImage(ice, 0, 0, VIEW.width, VIEW.height);
   drawBrushTrail(ctx, brushTrail);
 
   const preview = currentPreview();
-  if (preview) drawAimPreview(ctx, preview, 0);
+  if (preview) drawAimPreview(ctx, preview, 0, elapsed);
 
   // The skip of the throwing team stands in the house with the target broom.
   if (match.phase === PHASE.aiming || match.phase === PHASE.sliding) {
@@ -214,17 +302,19 @@ function draw() {
     drawSkip(ctx, match.currentTeam, match.currentTeam === 0 ? targetY : SHEET.centerY);
   }
 
-  drawCountingRings(ctx, match.stones, match.countingIds());
+  drawCountingRings(ctx, match.stones, match.countingIds(), elapsed);
   const delivered = match.deliveredStone();
   for (const stone of match.stones) {
     if (stone.inPlay) drawStone(ctx, stone, delivered && stone.id === delivered.id);
   }
-  if (delivered && sweeping) drawSweeper(ctx, delivered, elapsed, delivered.team);
+  if (delivered && sweepPower > 0.2) drawSweeper(ctx, delivered, elapsed, delivered.team);
   if (playerAiming()) {
     // The stone waiting in the hack.
     drawStone(ctx, { x: SHEET.hackX, y: SHEET.centerY, team: 0, angle: aim.turn * 0.5 }, true);
   }
+  drawParticles(ctx, particles);
   nearestStoneLabel(ctx, match.stones);
+  ctx.restore();
 }
 
 // ---- Input ---------------------------------------------------------------
@@ -241,7 +331,9 @@ canvas.addEventListener('pointermove', (event) => {
   if (!playerAiming()) return;
   const p = canvasPoint(event);
   const angle = Math.atan2(p.y - SHEET.centerY, Math.max(60, p.x - SHEET.hackX));
-  aim.angle = Math.min(0.16, Math.max(-0.16, angle));
+  // Hold Shift for a fine-adjust gear when threading a guard.
+  if (event.shiftKey) setAimAngle(aim.angleTarget + (angle - aim.angleTarget) * 0.22);
+  else setAimAngle(angle);
 });
 
 canvas.addEventListener('pointerdown', (event) => {
@@ -298,6 +390,9 @@ function restart() {
   setCall('draw');
   setTurn(1);
   aim.angle = 0;
+  aim.angleTarget = 0;
+  particles = [];
+  sweepPower = 0;
   refreshScoreboard();
   showBanner();
 }
@@ -309,19 +404,19 @@ window.addEventListener('keydown', (event) => {
   }
   switch (event.code) {
     case 'ArrowLeft':
-      aim.angle = Math.max(-0.16, aim.angle - 0.0022);
+      setAimAngle(aim.angleTarget - (event.shiftKey ? 0.0006 : 0.0022));
       event.preventDefault();
       break;
     case 'ArrowRight':
-      aim.angle = Math.min(0.16, aim.angle + 0.0022);
+      setAimAngle(aim.angleTarget + (event.shiftKey ? 0.0006 : 0.0022));
       event.preventDefault();
       break;
     case 'ArrowUp':
-      setWeight(aim.weight + 1);
+      setWeight(aim.weight + (event.shiftKey ? 0.5 : 1));
       event.preventDefault();
       break;
     case 'ArrowDown':
-      setWeight(aim.weight - 1);
+      setWeight(aim.weight - (event.shiftKey ? 0.5 : 1));
       event.preventDefault();
       break;
     case 'KeyZ':
@@ -396,6 +491,7 @@ function stageScene(name) {
     match.phase = PHASE.sliding;
     match.message = 'Sweep! Your draw is curling toward the button — hold to sweep it home.';
     sweeping = true;
+    sweepPower = 1;
     for (let i = 0; i < 26; i++) {
       brushTrail.push({
         x: 700 - i * 17 + 30,
@@ -417,6 +513,7 @@ function stageScene(name) {
     place(1, tee + 70, cy - 52, 2.4);
     place(0, tee - 96, cy + 84, 0.2);
     aim.angle = -0.032;
+    aim.angleTarget = -0.032;
     setWeight(WEIGHT.draw + 2);
     setTurn(1);
     match.message = 'Draw weight, out-turn: curl it around the guard and sit on the button.';
@@ -433,6 +530,7 @@ function stageScene(name) {
     place(1, tee + 108, cy - 70, 0.3);
     place(1, tee - 150, cy - 96, 1.7);
     aim.angle = 0.012;
+    aim.angleTarget = 0.012;
     setWeight(WEIGHT.draw);
     match.message = 'Last stone of the match, hammer in hand: one more counter wins it.';
   } else if (name === 'last') {
@@ -447,6 +545,7 @@ function stageScene(name) {
     place(0, tee - 258, cy + 86, 0.4);
     setCall('takeout');
     aim.angle = -0.006;
+    aim.angleTarget = -0.006;
     match.message = 'Frost sits two. Take-out weight: clear the shot rock and roll to the button.';
   }
   refreshScoreboard();

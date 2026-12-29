@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hammer &amp; House — a curling game</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='46' fill='%2324506e'/%3E%3Ccircle cx='50' cy='50' r='30' fill='%23f4efe4'/%3E%3Ccircle cx='50' cy='50' r='15' fill='%23c24b3f'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -51,7 +52,7 @@
 
     <div id="weight-box">
       <label for="weight">Weight <span id="weight-value">45</span></label>
-      <input id="weight" type="range" min="0" max="100" step="1" value="45">
+      <input id="weight" type="range" min="0" max="100" step="0.5" value="45">
       <div id="weight-scale"><span>guard</span><span>draw</span><span>take-out</span><span>through</span></div>
     </div>
 
@@ -66,9 +67,9 @@
     <div id="match-tools">
       <label>Skip
         <select id="difficulty">
-          <option value="0.45">Club</option>
-          <option value="0.72" selected>League</option>
-          <option value="0.92">Pro</option>
+          <option value="0.38">Club</option>
+          <option value="0.62" selected>League</option>
+          <option value="0.88">Pro</option>
         </select>
       </label>
       <button id="sound" type="button">Sound on</button>
@@ -77,7 +78,7 @@
   </section>
 
   <footer id="help">
-    <span><b>Aim</b> mouse or ← →</span>
+    <span><b>Aim</b> mouse or ← → (Shift = fine)</span>
     <span><b>Weight</b> ↑ ↓ or the dial</span>
     <span><b>Turn</b> Z / X</span>
     <span><b>Deliver</b> click the sheet or Space</span>

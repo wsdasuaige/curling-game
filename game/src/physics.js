@@ -35,9 +35,11 @@ export function anyMoving(stones) {
   return stones.some((s) => s.inPlay && stoneSpeed(s) > PHYSICS.stopSpeed);
 }
 
-// Advance every stone by dt seconds. `sweeping` is true while the player's
-// sweepers are working on the delivered stone. Returns collision events.
+// Advance every stone by dt seconds. `sweeping` is 0..1: how hard the
+// sweepers are working on the delivered stone (it ramps up and eases off
+// rather than switching instantly). Returns collision events.
 export function stepStones(stones, dt, sweeping, deliveredId) {
+  const sweepAmount = sweeping === true ? 1 : Math.min(1, Math.max(0, sweeping || 0));
   const events = [];
   const sub = Math.max(1, Math.ceil(dt / (1 / 240)));
   const h = dt / sub;
@@ -47,13 +49,16 @@ export function stepStones(stones, dt, sweeping, deliveredId) {
       const speed = stoneSpeed(s);
       if (speed <= 0) continue;
       const isDelivered = s.id === deliveredId;
-      const swept = sweeping && isDelivered;
+      const swept = isDelivered ? sweepAmount : 0;
 
       // Curl: lateral acceleration perpendicular to travel, growing as the
       // stone slows. Sweeping straightens the line.
       if (s.turn !== 0 && speed > PHYSICS.stopSpeed) {
         const grip = 1 - Math.min(1, speed / 520);
-        const curl = PHYSICS.curlAccel * (0.35 + 0.95 * grip) * (swept ? PHYSICS.sweptCurlFactor : 1);
+        const curl =
+          PHYSICS.curlAccel *
+          (0.35 + 0.95 * grip) *
+          (1 - swept * (1 - PHYSICS.sweptCurlFactor));
         const px = -s.vy / speed;
         const py = s.vx / speed;
         s.vx += px * curl * s.turn * h;
@@ -61,7 +66,8 @@ export function stepStones(stones, dt, sweeping, deliveredId) {
       }
 
       // Friction opposes travel; sweeping melts a film of water and cuts it.
-      const friction = PHYSICS.friction * (swept ? PHYSICS.sweptFrictionFactor : 1);
+      const friction =
+        PHYSICS.friction * (1 - swept * (1 - PHYSICS.sweptFrictionFactor));
       const newSpeed = Math.max(0, speed - friction * h);
       if (newSpeed === 0) {
         s.vx = 0;
@@ -186,7 +192,7 @@ export function simulateShot(stones, shot) {
   sim.push(stone);
   let guard = 0;
   while (anyMoving(sim) && guard++ < 60 * 30) {
-    stepStones(sim, 1 / 60, false, stone.id);
+    stepStones(sim, 1 / 60, 0, stone.id);
     removeOutOfPlay(sim, stone.id);
   }
   for (const s of sim) {
@@ -209,10 +215,17 @@ export function previewPath(stones, shot) {
   const points = [{ x: stone.x, y: stone.y }];
   let guard = 0;
   while (anyMoving(sim) && guard++ < 60 * 30) {
-    stepStones(sim, 1 / 60, false, stone.id);
+    stepStones(sim, 1 / 60, 0, stone.id);
     if (guard % 4 === 0) points.push({ x: stone.x, y: stone.y });
     if (stone.touchedStone) break;
   }
   points.push({ x: stone.x, y: stone.y });
-  return { points, contact: stone.touchedStone, restX: stone.x, restY: stone.y };
+  return {
+    points,
+    contact: stone.touchedStone,
+    contactX: stone.x,
+    contactY: stone.y,
+    restX: stone.x,
+    restY: stone.y,
+  };
 }

@@ -101,22 +101,35 @@ function candidates(stones, team, stonesLeft, hammerTeam) {
   return list;
 }
 
-// Pick a shot. `skill` 0..1: higher means less execution error.
+// Pick a shot. `skill` 0..1: higher means sharper calls and less error.
+// At the default League level the skip is beatable: it usually finds a good
+// line, but sometimes settles for a merely decent one and throws it with a
+// human amount of wobble, so a careful player can out-play it.
 export function chooseShot(stones, team, stonesLeft, hammerTeam, skill, random = Math.random) {
   const options = candidates(stones, team, stonesLeft, hammerTeam);
-  let best = null;
+  const scored = [];
   for (const option of options) {
     const resting = simulateShot(stones, { ...option, team });
     let value = evaluate(resting, team);
     // Prefer keeping the house clean when we do not have hammer.
     if (hammerTeam !== team) value += option.kind === 'takeout' ? 6 : 0;
     if (hammerTeam === team && stonesLeft > 2) value += option.kind === 'guard' ? 5 : 0;
-    if (!best || value > best.value) best = { ...option, value };
+    scored.push({ ...option, value });
+  }
+  scored.sort((a, b) => b.value - a.value);
+  let best = scored[0];
+  // Judgment: weaker skips sometimes talk themselves into the second or
+  // third idea instead of the best one.
+  const settleChance = (1 - skill) * 0.38;
+  if (scored.length > 2 && random() < settleChance) {
+    const pool = scored.slice(1, Math.min(5, scored.length));
+    best = pool[Math.floor(random() * pool.length)];
   }
   // Execution error: the skip calls it, the thrower is human.
-  const wobble = (1 - skill) * 0.011;
+  const wobble = (1 - skill) * 0.016;
+  best = { ...best };
   best.angle += (random() * 2 - 1) * wobble;
-  best.speed *= 1 + (random() * 2 - 1) * (1 - skill) * 0.045;
+  best.speed *= 1 + (random() * 2 - 1) * (1 - skill) * 0.065;
   return best;
 }
 

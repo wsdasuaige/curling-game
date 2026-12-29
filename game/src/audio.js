@@ -69,19 +69,22 @@ export class RinkAudio {
     src.start();
   }
 
-  // Called every frame with the delivered stone's speed and sweep state.
+  // Called every frame with the delivered stone's speed and sweep amount
+  // (0..1, ramping with the player's hold).
   update(speed, sweeping) {
     if (!this.ctx) return;
+    const amount = sweeping === true ? 1 : Math.min(1, Math.max(0, sweeping || 0));
     const t = this.ctx.currentTime;
     const rumble = Math.min(0.34, speed / 900);
     this.rumbleGain.gain.setTargetAtTime(speed > 6 ? rumble : 0, t, 0.08);
     this.rumbleFilter.frequency.setTargetAtTime(300 + speed * 1.1, t, 0.1);
-    this.sweepGain.gain.setTargetAtTime(sweeping && speed > 20 ? 0.11 : 0, t, 0.05);
+    this.sweepGain.gain.setTargetAtTime(amount > 0 && speed > 20 ? 0.13 * amount : 0, t, 0.05);
   }
 
   clack(strength) {
     if (!this.ctx || strength <= 0.02) return;
     const t = this.ctx.currentTime;
+    // Granite knock: a bright tick over a low thump, plus ice-chip hiss.
     const osc = this.ctx.createOscillator();
     osc.type = 'triangle';
     osc.frequency.setValueAtTime(1180 + strength * 700, t);
@@ -92,6 +95,30 @@ export class RinkAudio {
     osc.connect(gain).connect(this.master);
     osc.start(t);
     osc.stop(t + 0.12);
+
+    const thump = this.ctx.createOscillator();
+    thump.type = 'sine';
+    thump.frequency.setValueAtTime(210 + strength * 90, t);
+    thump.frequency.exponentialRampToValueAtTime(95, t + 0.09);
+    const thumpGain = this.ctx.createGain();
+    thumpGain.gain.setValueAtTime(0.10 + strength * 0.30, t);
+    thumpGain.gain.exponentialRampToValueAtTime(0.001, t + 0.13);
+    thump.connect(thumpGain).connect(this.master);
+    thump.start(t);
+    thump.stop(t + 0.14);
+
+    const hiss = this.ctx.createBufferSource();
+    hiss.buffer = this.noiseBuffer();
+    hiss.playbackRate.value = 2.6;
+    const hissFilter = this.ctx.createBiquadFilter();
+    hissFilter.type = 'highpass';
+    hissFilter.frequency.value = 3200;
+    const hissGain = this.ctx.createGain();
+    hissGain.gain.setValueAtTime(0.05 + strength * 0.16, t);
+    hissGain.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+    hiss.connect(hissFilter).connect(hissGain).connect(this.master);
+    hiss.start(t);
+    hiss.stop(t + 0.09);
   }
 
   release() {

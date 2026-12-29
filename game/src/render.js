@@ -31,20 +31,34 @@ export function renderIce() {
   const ctx = canvas.getContext('2d');
   const rand = seededRandom(20261229);
 
-  // Arena floor around the sheet.
+  // Arena floor around the sheet, lit from above like a club rink.
   const floor = ctx.createLinearGradient(0, 0, 0, VIEW.height);
-  floor.addColorStop(0, '#22303c');
-  floor.addColorStop(1, '#16222c');
+  floor.addColorStop(0, '#2a3d4e');
+  floor.addColorStop(0.55, '#1d2c3a');
+  floor.addColorStop(1, '#131f2a');
   ctx.fillStyle = floor;
+  ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+  const arenaGlow = ctx.createRadialGradient(VIEW.width / 2, -80, 60, VIEW.width / 2, -80, 980);
+  arenaGlow.addColorStop(0, 'rgba(150,200,230,0.20)');
+  arenaGlow.addColorStop(1, 'rgba(150,200,230,0)');
+  ctx.fillStyle = arenaGlow;
   ctx.fillRect(0, 0, VIEW.width, VIEW.height);
 
   // Boards and the ice itself.
   roundRect(ctx, SHEET.left - 14, SHEET.top - 14, SHEET.right - SHEET.left + 28, SHEET.bottom - SHEET.top + 28, 18);
-  ctx.fillStyle = '#31485a';
+  const boards = ctx.createLinearGradient(0, SHEET.top - 14, 0, SHEET.bottom + 14);
+  boards.addColorStop(0, '#425d73');
+  boards.addColorStop(0.5, '#31485a');
+  boards.addColorStop(1, '#243747');
+  ctx.fillStyle = boards;
   ctx.fill();
+  ctx.strokeStyle = 'rgba(242,200,120,0.35)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
   const ice = ctx.createLinearGradient(SHEET.left, 0, SHEET.right, 0);
   ice.addColorStop(0, ICE.light);
-  ice.addColorStop(0.55, '#dceef6');
+  ice.addColorStop(0.45, '#e2f1f8');
+  ice.addColorStop(0.78, '#cfe6f1');
   ice.addColorStop(1, ICE.deep);
   roundRect(ctx, SHEET.left, SHEET.top, SHEET.right - SHEET.left, SHEET.bottom - SHEET.top, 10);
   ctx.fillStyle = ice;
@@ -75,9 +89,34 @@ export function renderIce() {
     ctx.stroke();
   }
 
+  // Overhead light pools: two soft sheens drifting down the sheet, and a
+  // gentle vignette so the house end carries the visual weight.
+  for (const [lx, alpha] of [[360, 0.10], [820, 0.13]]) {
+    const pool = ctx.createRadialGradient(lx, SHEET.top - 60, 30, lx, SHEET.top - 60, 560);
+    pool.addColorStop(0, `rgba(255,255,255,${alpha})`);
+    pool.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = pool;
+    ctx.fillRect(SHEET.left, SHEET.top, SHEET.right - SHEET.left, SHEET.bottom - SHEET.top);
+  }
+
   drawHouse(ctx);
   drawLines(ctx);
+
+  const vignette = ctx.createRadialGradient(
+    SHEET.teeX - 120, SHEET.centerY, 320,
+    SHEET.teeX - 120, SHEET.centerY, 980,
+  );
+  vignette.addColorStop(0, 'rgba(40,80,110,0)');
+  vignette.addColorStop(1, 'rgba(40,80,110,0.14)');
+  ctx.fillStyle = vignette;
+  ctx.fillRect(SHEET.left, SHEET.top, SHEET.right - SHEET.left, SHEET.bottom - SHEET.top);
   ctx.restore();
+
+  // Inner edge light where ice meets boards.
+  roundRect(ctx, SHEET.left, SHEET.top, SHEET.right - SHEET.left, SHEET.bottom - SHEET.top, 10);
+  ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
 
   // Sheet lettering along the boards, like a club rink.
   ctx.fillStyle = 'rgba(214,231,240,0.75)';
@@ -100,16 +139,22 @@ export function renderIce() {
 function drawHouse(ctx) {
   const { teeX, centerY, houseRadius } = SHEET;
   const rings = [
-    [houseRadius, ICE.ringOuter],
-    [houseRadius * 0.67, ICE.ringMid],
-    [houseRadius * 0.34, ICE.ringInner],
-    [houseRadius * 0.11, ICE.button],
+    [houseRadius, '#2c5a7d', '#1d425f'],
+    [houseRadius * 0.67, '#f8f3e7', '#e9e0cb'],
+    [houseRadius * 0.34, '#cf5747', '#b03a2d'],
+    [houseRadius * 0.11, '#fbf7ec', '#efe6d2'],
   ];
-  for (const [r, color] of rings) {
+  for (const [r, light, deep] of rings) {
+    const grad = ctx.createRadialGradient(teeX - r * 0.35, centerY - r * 0.4, r * 0.15, teeX, centerY, r);
+    grad.addColorStop(0, light);
+    grad.addColorStop(1, deep);
     ctx.beginPath();
     ctx.arc(teeX, centerY, r, 0, Math.PI * 2);
-    ctx.fillStyle = color;
+    ctx.fillStyle = grad;
     ctx.fill();
+    ctx.strokeStyle = 'rgba(30,60,85,0.22)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
   }
   // A soft sheen so the painted rings still read as ice.
   const sheen = ctx.createRadialGradient(teeX - 60, centerY - 70, 20, teeX, centerY, houseRadius);
@@ -129,14 +174,21 @@ function drawLines(ctx) {
   line(ctx, SHEET.teeX, top, SHEET.teeX, bottom); // tee line
   ctx.strokeStyle = ICE.hog;
   ctx.lineWidth = 5;
+  ctx.shadowColor = 'rgba(194,75,63,0.35)';
+  ctx.shadowBlur = 5;
   line(ctx, SHEET.hogX, top, SHEET.hogX, bottom); // hog line
   line(ctx, SHEET.backX, top, SHEET.backX, bottom); // back line
-  // Hack: the foothold the delivery starts from.
-  ctx.fillStyle = '#33424f';
+  ctx.shadowBlur = 0;
+  // Hack: the foothold the delivery starts from, brushed metal.
+  const hackGrad = ctx.createLinearGradient(0, centerY - 7, 0, centerY + 7);
+  hackGrad.addColorStop(0, '#5b7285');
+  hackGrad.addColorStop(0.5, '#33424f');
+  hackGrad.addColorStop(1, '#24313d');
+  ctx.fillStyle = hackGrad;
   roundRect(ctx, SHEET.hackX - 26, centerY - 7, 34, 14, 4);
   ctx.fill();
-  ctx.fillStyle = '#54697a';
-  roundRect(ctx, SHEET.hackX - 22, centerY - 4, 26, 8, 3);
+  ctx.fillStyle = 'rgba(255,255,255,0.35)';
+  roundRect(ctx, SHEET.hackX - 22, centerY - 5, 26, 3, 2);
   ctx.fill();
 }
 
@@ -164,16 +216,21 @@ export function drawStone(ctx, stone, highlight) {
   const team = TEAMS[stone.team];
   ctx.save();
   ctx.translate(stone.x, stone.y);
-  // Shadow
+  // Layered shadow: a soft ambient pool plus a tighter contact shadow.
+  ctx.beginPath();
+  ctx.ellipse(5, 8, r * 1.08, r * 0.96, 0, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(30,55,75,0.16)';
+  ctx.fill();
   ctx.beginPath();
   ctx.ellipse(3, 5, r * 0.98, r * 0.9, 0, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(30,55,75,0.28)';
+  ctx.fillStyle = 'rgba(30,55,75,0.30)';
   ctx.fill();
   // Granite body
-  const body = ctx.createRadialGradient(-r * 0.35, -r * 0.4, r * 0.15, 0, 0, r);
-  body.addColorStop(0, '#8d99a4');
-  body.addColorStop(0.65, '#5d6a75');
-  body.addColorStop(1, '#3c464f');
+  const body = ctx.createRadialGradient(-r * 0.38, -r * 0.42, r * 0.12, 0, 0, r);
+  body.addColorStop(0, '#9fb0bc');
+  body.addColorStop(0.5, '#6b7a86');
+  body.addColorStop(0.82, '#4a565f');
+  body.addColorStop(1, '#333e47');
   ctx.beginPath();
   ctx.arc(0, 0, r, 0, Math.PI * 2);
   ctx.fillStyle = body;
@@ -195,22 +252,51 @@ export function drawStone(ctx, stone, highlight) {
   // Polished top and handle
   ctx.beginPath();
   ctx.arc(0, 0, r * 0.68, 0, Math.PI * 2);
-  const top = ctx.createRadialGradient(-4, -5, 2, 0, 0, r * 0.68);
-  top.addColorStop(0, '#aeb9c2');
-  top.addColorStop(1, '#78858f');
+  const top = ctx.createRadialGradient(-5, -6, 2, 0, 0, r * 0.68);
+  top.addColorStop(0, '#c3ced7');
+  top.addColorStop(0.7, '#93a2ad');
+  top.addColorStop(1, '#6d7c87');
   ctx.fillStyle = top;
   ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  // Specular sweep across the polished band.
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.94, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.rotate(-0.6);
+  const spec = ctx.createLinearGradient(-r, 0, r, 0);
+  spec.addColorStop(0, 'rgba(255,255,255,0)');
+  spec.addColorStop(0.42, 'rgba(255,255,255,0.20)');
+  spec.addColorStop(0.55, 'rgba(255,255,255,0.04)');
+  spec.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = spec;
+  ctx.fillRect(-r, -r, r * 2, r * 2);
+  ctx.restore();
   ctx.save();
   ctx.rotate(stone.angle);
-  ctx.fillStyle = team.handleDark;
+  ctx.fillStyle = 'rgba(20,35,48,0.35)';
+  roundRect(ctx, -r * 0.52, -3, r * 1.04, 9, 4.5);
+  ctx.fill();
+  const handleGrad = ctx.createLinearGradient(0, -4.5, 0, 4.5);
+  handleGrad.addColorStop(0, team.accent);
+  handleGrad.addColorStop(0.45, team.handle);
+  handleGrad.addColorStop(1, team.handleDark);
+  ctx.fillStyle = handleGrad;
   roundRect(ctx, -r * 0.52, -4.5, r * 1.04, 9, 4.5);
   ctx.fill();
-  ctx.fillStyle = team.handle;
-  roundRect(ctx, -r * 0.52, -4.5, r * 1.04, 6, 3);
+  ctx.fillStyle = 'rgba(255,255,255,0.4)';
+  roundRect(ctx, -r * 0.46, -3.6, r * 0.92, 2.2, 1.1);
   ctx.fill();
   ctx.beginPath();
   ctx.arc(0, 0, 4.6, 0, Math.PI * 2);
-  ctx.fillStyle = team.accent;
+  const bolt = ctx.createRadialGradient(-1.5, -1.5, 0.5, 0, 0, 4.6);
+  bolt.addColorStop(0, '#ffffff');
+  bolt.addColorStop(0.5, team.accent);
+  bolt.addColorStop(1, team.handleDark);
+  ctx.fillStyle = bolt;
   ctx.fill();
   ctx.restore();
   if (highlight) {
@@ -226,29 +312,55 @@ export function drawStone(ctx, stone, highlight) {
 }
 
 // The dotted line of the called shot, with a ring where it should finish.
-export function drawAimPreview(ctx, preview, team) {
+// A pale underlay keeps it readable over the house rings; when the line
+// meets a stone, the contact point gets its own marker.
+export function drawAimPreview(ctx, preview, team, time = 0) {
   if (!preview || preview.points.length < 2) return;
+  const color = TEAMS[team].handle;
   ctx.save();
-  ctx.strokeStyle = TEAMS[team].handle;
-  ctx.globalAlpha = 0.75;
-  ctx.lineWidth = 3;
-  ctx.setLineDash([2, 9]);
   ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(preview.points[0].x, preview.points[0].y);
-  for (const p of preview.points.slice(1)) ctx.lineTo(p.x, p.y);
-  ctx.stroke();
+  for (const [style, width, alpha] of [
+    ['rgba(255,255,255,0.85)', 5.5, 0.55],
+    [color, 3, 0.9],
+  ]) {
+    ctx.strokeStyle = style;
+    ctx.globalAlpha = alpha;
+    ctx.lineWidth = width;
+    ctx.setLineDash([1, 10]);
+    ctx.beginPath();
+    ctx.moveTo(preview.points[0].x, preview.points[0].y);
+    for (const p of preview.points.slice(1)) ctx.lineTo(p.x, p.y);
+    ctx.stroke();
+  }
   ctx.setLineDash([]);
-  ctx.globalAlpha = 0.9;
+  const pulse = 1 + Math.sin(time * 4) * 0.045;
+  ctx.globalAlpha = 0.95;
   ctx.beginPath();
-  ctx.arc(preview.restX, preview.restY, SHEET.stoneRadius, 0, Math.PI * 2);
-  ctx.strokeStyle = TEAMS[team].handle;
-  ctx.lineWidth = 2;
+  ctx.arc(preview.restX, preview.restY, SHEET.stoneRadius * pulse, 0, Math.PI * 2);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2.4;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(preview.restX, preview.restY, SHEET.stoneRadius * pulse + 4, 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+  ctx.lineWidth = 1.2;
   ctx.stroke();
   ctx.beginPath();
   ctx.arc(preview.restX, preview.restY, 3, 0, Math.PI * 2);
-  ctx.fillStyle = TEAMS[team].handle;
+  ctx.fillStyle = color;
   ctx.fill();
+  if (preview.contact) {
+    const cx = preview.contactX;
+    const cy = preview.contactY;
+    ctx.strokeStyle = '#b8860b';
+    ctx.lineWidth = 2.6;
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(cx - 7, cy + s * 7);
+      ctx.lineTo(cx + 7, cy - s * 7);
+      ctx.stroke();
+    }
+  }
   ctx.restore();
 }
 
@@ -258,10 +370,18 @@ export function drawBrushTrail(ctx, trail) {
   for (const mark of trail) {
     const fade = Math.max(0, 1 - mark.age / 2.6);
     if (fade <= 0) continue;
-    ctx.globalAlpha = fade * 0.5;
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 13;
     ctx.lineCap = 'round';
+    // Melted sheen first, then the brighter scrubbed core.
+    ctx.globalAlpha = fade * 0.28;
+    ctx.strokeStyle = '#cfeaf8';
+    ctx.lineWidth = 20;
+    ctx.beginPath();
+    ctx.moveTo(mark.x - mark.dx * 17, mark.y - mark.dy * 17);
+    ctx.lineTo(mark.x + mark.dx * 17, mark.y + mark.dy * 17);
+    ctx.stroke();
+    ctx.globalAlpha = fade * 0.55;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 12;
     ctx.beginPath();
     ctx.moveTo(mark.x - mark.dx * 16, mark.y - mark.dy * 16);
     ctx.lineTo(mark.x + mark.dx * 16, mark.y + mark.dy * 16);
@@ -365,15 +485,45 @@ export function drawSkip(ctx, team, targetY) {
 }
 
 // Rings around the stones that are currently counting.
-export function drawCountingRings(ctx, stones, countingIds) {
+export function drawCountingRings(ctx, stones, countingIds, time = 0) {
   ctx.save();
+  const glow = 0.75 + Math.sin(time * 3.2) * 0.2;
   for (const s of stones) {
     if (!s.inPlay || !countingIds.has(s.id)) continue;
     ctx.beginPath();
+    ctx.arc(s.x, s.y, SHEET.stoneRadius + 6, 0, Math.PI * 2);
+    ctx.strokeStyle = `rgba(255,196,64,${glow * 0.35})`;
+    ctx.lineWidth = 5;
+    ctx.stroke();
+    ctx.beginPath();
     ctx.arc(s.x, s.y, SHEET.stoneRadius + 5, 0, Math.PI * 2);
-    ctx.strokeStyle = 'rgba(255,196,64,0.9)';
+    ctx.strokeStyle = `rgba(255,205,84,${glow})`;
     ctx.lineWidth = 2.5;
     ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// Ice chips kicked up by a collision, plus the release ring at the hack.
+export function drawParticles(ctx, particles) {
+  ctx.save();
+  for (const p of particles) {
+    const fade = Math.max(0, 1 - p.age / p.life);
+    if (fade <= 0) continue;
+    if (p.ring) {
+      ctx.globalAlpha = fade * 0.55;
+      ctx.strokeStyle = p.color;
+      ctx.lineWidth = 2.4 * fade + 0.6;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+      ctx.stroke();
+    } else {
+      ctx.globalAlpha = fade * 0.9;
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
   ctx.restore();
 }
