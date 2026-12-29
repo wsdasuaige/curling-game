@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hammer &amp; House — a curling game</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<main id="rink">
+  <header id="masthead">
+    <div id="brand">
+      <h1>Hammer <span>&amp;</span> House</h1>
+      <p>a curling match against the Frost skip</p>
+    </div>
+    <section id="scoreboard" aria-label="Scoreboard">
+      <table>
+        <thead>
+          <tr id="score-head"><th class="team-name">End</th></tr>
+        </thead>
+        <tbody>
+          <tr id="score-you"><th class="team-name"><i class="dot you"></i>You · Harbor</th></tr>
+          <tr id="score-ai"><th class="team-name"><i class="dot ai"></i>Frost AI</th></tr>
+        </tbody>
+      </table>
+      <div id="match-state">
+        <div id="end-label">End 1 of 4</div>
+        <div id="hammer-label">Hammer: Frost AI</div>
+        <div id="stones-label">Stones: you 6 · Frost 6</div>
+      </div>
+    </section>
+  </header>
+
+  <div id="sheet-wrap">
+    <canvas id="sheet" width="1280" height="560"></canvas>
+    <div id="banner" hidden>
+      <h2 id="banner-title"></h2>
+      <p id="banner-text"></p>
+      <button id="banner-button" type="button">Next end</button>
+    </div>
+  </div>
+
+  <section id="controls">
+    <div id="message" role="status">Your stone.</div>
+
+    <div id="shot-call" role="group" aria-label="Call the shot">
+      <button type="button" data-call="guard">Guard</button>
+      <button type="button" data-call="draw" class="active">Draw</button>
+      <button type="button" data-call="takeout">Take-out</button>
+    </div>
+
+    <div id="weight-box">
+      <label for="weight">Weight <span id="weight-value">45</span></label>
+      <input id="weight" type="range" min="0" max="100" step="1" value="45">
+      <div id="weight-scale"><span>guard</span><span>draw</span><span>take-out</span><span>through</span></div>
+    </div>
+
+    <div id="turn-box" role="group" aria-label="Turn">
+      <button type="button" id="turn-left">↺ in-turn</button>
+      <button type="button" id="turn-right" class="active">out-turn ↻</button>
+    </div>
+
+    <button id="deliver" type="button">Deliver stone</button>
+    <button id="sweep" type="button" hidden>Sweep! (hold)</button>
+
+    <div id="match-tools">
+      <label>Skip
+        <select id="difficulty">
+          <option value="0.45">Club</option>
+          <option value="0.72" selected>League</option>
+          <option value="0.92">Pro</option>
+        </select>
+      </label>
+      <button id="sound" type="button">Sound on</button>
+      <button id="restart" type="button">New match</button>
+    </div>
+  </section>
+
+  <footer id="help">
+    <span><b>Aim</b> mouse or ← →</span>
+    <span><b>Weight</b> ↑ ↓ or the dial</span>
+    <span><b>Turn</b> Z / X</span>
+    <span><b>Deliver</b> click the sheet or Space</span>
+    <span><b>Sweep</b> hold mouse / Space while it slides — sweeping carries it farther and straightens the curl</span>
+  </footer>
+</main>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
